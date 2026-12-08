@@ -94,6 +94,10 @@
       transform: scale(0.98);
     }
 
+    .bank-tile > * {
+      pointer-events: none;
+    }
+
     .bank-tile[data-op="AND"] {
       background-color: var(--and-bg);
       border-color: var(--and-border);
@@ -182,11 +186,16 @@
       cursor: pointer;
     }
 
+    .drop-slot.is-empty > * {
+      pointer-events: none;
+    }
+
     .drop-slot.awaiting-click {
       box-shadow: 0 0 0 2px rgba(31, 36, 33, 0.12);
     }
 
-    .drop-slot.drag-over {
+    .drop-slot.drag-over,
+    .drop-slot.is-over {
       border-style: solid;
       border-color: var(--text-ink);
       background-color: #EFECE4;
@@ -218,6 +227,10 @@
       transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
     }
 
+    .placed-chip > span {
+      pointer-events: none;
+    }
+
     .placed-chip:hover {
       transform: translateY(-1px);
       box-shadow: 0 4px 9px rgba(31, 36, 33, 0.18);
@@ -244,6 +257,7 @@
     }
 
     .chip-remove-btn {
+      pointer-events: auto;
       width: 17px;
       height: 17px;
       border-radius: 9999px;
@@ -500,14 +514,14 @@
       let rowsState = [];
       let selectedBankOp = null; // 'AND' | 'OR' | 'NOT' | null
 
-      // Drag-and-drop state (shared by HTML5 drag & Touch drag)
-      let dragContext = null; // { op: 'AND'|'OR'|'NOT', sourceRowIdx: number|null, sourceSlotIdx: number|null }
+      // Module-level drag state (reliable in sandboxed Canvas LMS iframes)
+      let activeDrag = null; // { op: 'AND'|'OR'|'NOT', sourceRow: number|null, sourceSlot: number|null }
 
       let touchState = {
         active: false,
         op: null,
-        sourceRowIdx: null,
-        sourceSlotIdx: null,
+        sourceRow: null,
+        sourceSlot: null,
         sourceEl: null,
         ghostEl: null,
         startX: 0,
@@ -710,6 +724,214 @@
       }
 
       // =========================================================================
+      // 6. Bank Selection, Slot Placement & Removal Helpers
+      // =========================================================================
+
+      function clearAllDragOverHighlights() {
+        document.querySelectorAll('.drop-slot.is-over, .drop-slot.drag-over').forEach((el) => {
+          el.classList.remove('is-over', 'drag-over');
+        });
+      }
+
+      function clearBankSelection() {
+        selectedBankOp = null;
+        bankTiles.forEach((tile) => tile.classList.remove('is-selected'));
+        selectionStatusEl.classList.add('opacity-0');
+        document.querySelectorAll('.drop-slot.awaiting-click').forEach((slot) => {
+          slot.classList.remove('awaiting-click');
+        });
+      }
+
+      function selectBankOperator(op) {
+        if (selectedBankOp === op) {
+          clearBankSelection();
+          return;
+        }
+        selectedBankOp = op;
+        bankTiles.forEach((tile) => {
+          tile.classList.toggle('is-selected', tile.dataset.op === op);
+        });
+        selectedOpLabelEl.textContent = op;
+        selectionStatusEl.classList.remove('opacity-0');
+        document.querySelectorAll('.drop-slot').forEach((slot) => {
+          slot.classList.add('awaiting-click');
+        });
+      }
+
+      /**
+       * Places or moves/swaps an operator into target (rowIdx, slotIdx).
+       */
+      function placeOperator(rowIdx, slotIdx, op, sourceRow = null, sourceSlot = null) {
+        if (!OPERATORS.includes(op)) return;
+        const targetRow = rowsState[rowIdx];
+        if (!targetRow) return;
+
+        // If dragged from another slot, move or swap operators
+        if (sourceRow !== null && sourceSlot !== null) {
+          if (sourceRow === rowIdx && sourceSlot === slotIdx) {
+            return;
+          }
+          const existingTargetOp = targetRow.slots[slotIdx];
+          rowsState[sourceRow].slots[sourceSlot] = existingTargetOp || null;
+        }
+
+        targetRow.slots[slotIdx] = op;
+        clearBankSelection();
+        renderRows();
+      }
+
+      function removeOperator(rowIdx, slotIdx) {
+        if (rowsState[rowIdx]) {
+          rowsState[rowIdx].slots[slotIdx] = null;
+          renderRows();
+        }
+      }
+
+      // =========================================================================
+      // 7. Sticky Bank Tile Wiring (Desktop Drag, Touch Drag & Click-to-Select)
+      // =========================================================================
+
+      bankTiles.forEach((tile) => {
+        const op = tile.dataset.op;
+
+        tile.addEventListener('dragstart', (e) => {
+          clearBankSelection();
+          activeDrag = { op, sourceRow: null, sourceSlot: null };
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'copyMove';
+            try {
+              e.dataTransfer.setData('text/plain', op);
+            } catch (_) {
+              // Ignore sandboxed dataTransfer restrictions
+            }
+          }
+        });
+
+        tile.addEventListener('dragend', () => {
+          activeDrag = null;
+          clearAllDragOverHighlights();
+        });
+
+        tile.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectBankOperator(op);
+        });
+
+        tile.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectBankOperator(op);
+          }
+        });
+
+        tile.addEventListener(
+          'touchstart',
+          (e) => {
+            startTouchDrag(e, op, null, null, tile);
+          },
+          { passive: true }
+        );
+      });
+
+      // =========================================================================
+      // 8. Touch Drag-and-Drop Support (iPads, Tablets & Phones)
+      // =========================================================================
+
+      function startTouchDrag(e, op, sourceRow, sourceSlot, sourceEl) {
+        if (!e.touches || e.touches.length !== 1) return;
+        const touch = e.touches[0];
+        touchState = {
+          active: true,
+          op,
+          sourceRow,
+          sourceSlot,
+          sourceEl,
+          ghostEl: null,
+          startX: touch.clientX,
+          startY: touch.clientY,
+          hasMoved: false
+        };
+      }
+
+      document.addEventListener(
+        'touchmove',
+        (e) => {
+          if (!touchState.active || !e.touches || e.touches.length !== 1) return;
+          const touch = e.touches[0];
+          const dx = Math.abs(touch.clientX - touchState.startX);
+          const dy = Math.abs(touch.clientY - touchState.startY);
+
+          if (!touchState.hasMoved && (dx > 6 || dy > 6)) {
+            touchState.hasMoved = true;
+            clearBankSelection();
+
+            const ghost = document.createElement('div');
+            ghost.className = 'drag-ghost';
+            ghost.dataset.op = touchState.op;
+            ghost.textContent = touchState.op;
+            document.body.appendChild(ghost);
+            touchState.ghostEl = ghost;
+
+            if (touchState.sourceRow !== null && touchState.sourceEl) {
+              touchState.sourceEl.classList.add('is-dragging');
+            }
+          }
+
+          if (touchState.hasMoved && touchState.ghostEl) {
+            e.preventDefault();
+            touchState.ghostEl.style.left = `${touch.clientX - 28}px`;
+            touchState.ghostEl.style.top = `${touch.clientY - 18}px`;
+
+            clearAllDragOverHighlights();
+            const elUnder = document.elementFromPoint(touch.clientX, touch.clientY);
+            const targetSlot = elUnder ? elUnder.closest('.drop-slot') : null;
+            if (targetSlot) {
+              targetSlot.classList.add('is-over');
+            }
+          }
+        },
+        { passive: false }
+      );
+
+      function finishTouchDrag(e) {
+        if (!touchState.active) return;
+
+        if (touchState.hasMoved) {
+          const touch = e.changedTouches && e.changedTouches[0];
+          if (touch) {
+            const elUnder = document.elementFromPoint(touch.clientX, touch.clientY);
+            const targetSlot = elUnder ? elUnder.closest('.drop-slot') : null;
+            if (targetSlot) {
+              const targetRowIdx = Number(targetSlot.dataset.rowIdx);
+              const targetSlotIdx = Number(targetSlot.dataset.slotIdx);
+              placeOperator(
+                targetRowIdx,
+                targetSlotIdx,
+                touchState.op,
+                touchState.sourceRow,
+                touchState.sourceSlot
+              );
+            }
+          }
+        }
+
+        if (touchState.ghostEl) {
+          touchState.ghostEl.remove();
+        }
+        if (touchState.sourceEl) {
+          touchState.sourceEl.classList.remove('is-dragging');
+        }
+        clearAllDragOverHighlights();
+
+        touchState.active = false;
+        touchState.ghostEl = null;
+        touchState.sourceEl = null;
+      }
+
+      document.addEventListener('touchend', finishTouchDrag);
+      document.addEventListener('touchcancel', finishTouchDrag);
+
+      // =========================================================================
       // 9. Rendering the 4 Rows & Updating Progress
       // =========================================================================
 
@@ -795,21 +1017,25 @@
                 // Allow dragging an already-placed chip to another slot
                 chip.addEventListener('dragstart', (e) => {
                   clearBankSelection();
-                  dragContext = {
+                  activeDrag = {
                     op: currentOp,
-                    sourceRowIdx: rowIdx,
-                    sourceSlotIdx: slotIdx
+                    sourceRow: rowIdx,
+                    sourceSlot: slotIdx
                   };
                   chip.classList.add('is-dragging');
                   if (e.dataTransfer) {
-                    e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('text/plain', currentOp);
+                    e.dataTransfer.effectAllowed = 'copyMove';
+                    try {
+                      e.dataTransfer.setData('text/plain', currentOp);
+                    } catch (_) {
+                      // Ignore sandboxed dataTransfer restrictions
+                    }
                   }
                 });
 
                 chip.addEventListener('dragend', () => {
                   chip.classList.remove('is-dragging');
-                  dragContext = null;
+                  activeDrag = null;
                   clearAllDragOverHighlights();
                 });
 
@@ -832,33 +1058,47 @@
                 slotEl.appendChild(placeholder);
               }
 
-              // Desktop HTML5 Drop Zone Listeners
+              // Desktop HTML5 Drop Zone Listeners (Canvas LMS iframe compatible)
+              slotEl.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                slotEl.classList.add('is-over');
+              });
+
               slotEl.addEventListener('dragover', (e) => {
                 e.preventDefault();
                 if (e.dataTransfer) {
-                  e.dataTransfer.dropEffect = 'move';
+                  e.dataTransfer.dropEffect =
+                    activeDrag && activeDrag.sourceRow !== null ? 'move' : 'copy';
                 }
-                slotEl.classList.add('drag-over');
+                slotEl.classList.add('is-over');
               });
 
               slotEl.addEventListener('dragleave', () => {
-                slotEl.classList.remove('drag-over');
+                slotEl.classList.remove('is-over');
               });
 
               slotEl.addEventListener('drop', (e) => {
                 e.preventDefault();
-                slotEl.classList.remove('drag-over');
-                const droppedOp =
-                  (dragContext && dragContext.op) ||
-                  (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+                e.stopPropagation();
+                slotEl.classList.remove('is-over');
+
+                let droppedOp = activeDrag ? activeDrag.op : null;
+                const sourceRow = activeDrag ? activeDrag.sourceRow : null;
+                const sourceSlot = activeDrag ? activeDrag.sourceSlot : null;
+
+                if (!droppedOp && e.dataTransfer) {
+                  try {
+                    droppedOp = e.dataTransfer.getData('text/plain');
+                  } catch (_) {
+                    // Ignore sandboxed dataTransfer restrictions
+                  }
+                }
+
+                activeDrag = null;
+                clearAllDragOverHighlights();
+
                 if (droppedOp) {
-                  placeOperator(
-                    rowIdx,
-                    slotIdx,
-                    droppedOp,
-                    dragContext ? dragContext.sourceRowIdx : null,
-                    dragContext ? dragContext.sourceSlotIdx : null
-                  );
+                  placeOperator(rowIdx, slotIdx, droppedOp, sourceRow, sourceSlot);
                 }
               });
 
