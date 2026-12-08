@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boolean Search Lab — Interactive Search Operator Game</title>
+
+  <!-- Google Fonts: Fraunces for warm editorial headings & Inter for clean UI/keywords -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    /* ==========================================================================
+       Warm Academic Library / Editorial Theme & Custom Layout Styles
+       ========================================================================== */
+    :root {
+      --bg-paper: #FAF8F5;
+      --bg-paper-tint: #F3EFE8;
+      --surface-white: #FFFFFF;
+      --border-warm: #E5DFD5;
+      --text-ink: #1F2421;
+      --text-muted: #5F6661;
+
+      /* Boolean Operator Color Tokens */
+      --and-bg: #E7F2EC;
+      --and-border: #8FBBA4;
+      --and-solid: #1E6B4B;
+      --and-dark: #154E36;
+
+      --or-bg: #FDF3E1;
+      --or-border: #E5BC75;
+      --or-solid: #B96A12;
+      --or-dark: #8B4E0B;
+
+      --not-bg: #FBEAE6;
+      --not-border: #E2A092;
+      --not-solid: #B83D28;
+      --not-dark: #8A2B1B;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-paper);
+      color: var(--text-ink);
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(30, 107, 75, 0.045) 0%, transparent 40%),
+        radial-gradient(circle at 88% 14%, rgba(185, 106, 18, 0.045) 0%, transparent 40%);
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .font-editorial {
+      font-family: 'Fraunces', Georgia, serif;
+    }
+
+    /* Sticky Top Operator Bank */
+    .sticky-bank-bar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(250, 248, 245, 0.94);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border-warm);
+    }
+
+    /* Draggable Boolean Operator Tiles in Top Bank */
+    .bank-tile {
+      user-select: none;
+      touch-action: none;
+      cursor: grab;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.16s ease,
+                  outline-color 0.16s ease;
+    }
+
+    .bank-tile:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 14px rgba(31, 36, 33, 0.1);
+    }
+
+    .bank-tile:active {
+      cursor: grabbing;
+      transform: scale(0.98);
+    }
+
+    .bank-tile[data-op="AND"] {
+      background-color: var(--and-bg);
+      border-color: var(--and-border);
+      color: var(--and-dark);
+    }
+    .bank-tile[data-op="AND"] .op-badge {
+      background-color: var(--and-solid);
+      color: #FFFFFF;
+    }
+
+    .bank-tile[data-op="OR"] {
+      background-color: var(--or-bg);
+      border-color: var(--or-border);
+      color: var(--or-dark);
+    }
+    .bank-tile[data-op="OR"] .op-badge {
+      background-color: var(--or-solid);
+      color: #FFFFFF;
+    }
+
+    .bank-tile[data-op="NOT"] {
+      background-color: var(--not-bg);
+      border-color: var(--not-border);
+      color: var(--not-dark);
+    }
+    .bank-tile[data-op="NOT"] .op-badge {
+      background-color: var(--not-solid);
+      color: #FFFFFF;
+    }
+
+    .bank-tile.is-selected {
+      outline: 2.5px solid var(--text-ink);
+      outline-offset: 2px;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 18px rgba(31, 36, 33, 0.14);
+    }
+
+    /* Side-by-side Row Layout (keeps 56% / 44% down to 520px for LMS iframes) */
+    .search-row-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.65rem;
+      align-items: stretch;
+    }
+
+    @media (min-width: 520px) {
+      .search-row-grid {
+        grid-template-columns: 56fr 44fr;
+        gap: 0.85rem;
+      }
+    }
+
+    /* Keyword Pill Styling */
+    .keyword-pill {
+      background-color: var(--bg-paper-tint);
+      border: 1px solid #DCD4C7;
+      color: var(--text-ink);
+      font-weight: 600;
+      font-size: 0.8125rem;
+      line-height: 1.25;
+      padding: 0.38rem 0.68rem;
+      border-radius: 0.625rem;
+      display: inline-flex;
+      align-items: center;
+      box-shadow: 0 1px 2px rgba(31, 36, 33, 0.04);
+    }
+
+    /* Boolean Drop Slot Styling */
+    .drop-slot {
+      min-width: 78px;
+      min-height: 34px;
+      border: 1.5px dashed #C7BEB0;
+      background-color: #FCFBF9;
+      border-radius: 0.625rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.16s ease;
+      position: relative;
+    }
+
+    .drop-slot.is-empty:hover,
+    .drop-slot.awaiting-click {
+      border-color: #7E8781;
+      background-color: #F4F1EA;
+      cursor: pointer;
+    }
+
+    .drop-slot.awaiting-click {
+      box-shadow: 0 0 0 2px rgba(31, 36, 33, 0.12);
+    }
+
+    .drop-slot.drag-over {
+      border-style: solid;
+      border-color: var(--text-ink);
+      background-color: #EFECE4;
+      transform: scale(1.04);
+    }
+
+    .drop-slot.has-operator {
+      border-style: solid;
+      border-color: transparent;
+      background-color: transparent;
+      min-width: auto;
+    }
+
+    /* Placed Boolean Chip inside a Drop Slot */
+    .placed-chip {
+      user-select: none;
+      touch-action: none;
+      cursor: grab;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.32rem;
+      padding: 0.3rem 0.45rem 0.3rem 0.62rem;
+      border-radius: 0.55rem;
+      font-weight: 700;
+      font-size: 0.78rem;
+      letter-spacing: 0.04em;
+      color: #FFFFFF;
+      box-shadow: 0 2px 5px rgba(31, 36, 33, 0.14);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+
+    .placed-chip:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 9px rgba(31, 36, 33, 0.18);
+    }
+
+    .placed-chip:active {
+      cursor: grabbing;
+    }
+
+    .placed-chip.is-dragging {
+      opacity: 0.35;
+    }
+
+    .placed-chip[data-op="AND"] {
+      background-color: var(--and-solid);
+    }
+
+    .placed-chip[data-op="OR"] {
+      background-color: var(--or-solid);
+    }
+
+    .placed-chip[data-op="NOT"] {
+      background-color: var(--not-solid);
+    }
+
+    .chip-remove-btn {
+      width: 17px;
+      height: 17px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+      font-size: 0.75rem;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .chip-remove-btn:hover {
+      background: rgba(255, 255, 255, 0.4);
+    }
+
+    /* Floating Touch Drag Ghost */
+    .drag-ghost {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      margin: 0;
+      padding: 0.36rem 0.75rem;
+      border-radius: 0.55rem;
+      font-weight: 700;
+      font-size: 0.82rem;
+      letter-spacing: 0.04em;
+      color: #FFFFFF;
+      transform: rotate(2deg) scale(1.06);
+      box-shadow: 0 12px 24px rgba(31, 36, 33, 0.24);
+    }
+
+    .drag-ghost[data-op="AND"] { background-color: var(--and-solid); }
+    .drag-ghost[data-op="OR"]  { background-color: var(--or-solid); }
+    .drag-ghost[data-op="NOT"] { background-color: var(--not-solid); }
+
+    /* Explanation Card Styling */
+    .explanation-box {
+      background-color: #FCFBF9;
+      border: 1px solid var(--border-warm);
+      border-radius: 0.75rem;
+      padding: 0.62rem 0.85rem;
+      display: flex;
+      align-items: center;
+      font-size: 0.8125rem;
+      line-height: 1.45;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .explanation-box.is-active {
+      background-color: #FFFFFF;
+      border-color: #CFC6B8;
+      box-shadow: inset 3px 0 0 #1E6B4B;
+    }
+
+    .explanation-box.is-partial {
+      background-color: #FFFDF8;
+      border-color: #E3D3B4;
+      box-shadow: inset 3px 0 0 #B96A12;
+    }
+
+    /* Inline operator badges inside the live explanation text */
+    .inline-op {
+      display: inline-block;
+      font-weight: 700;
+      font-size: 0.72rem;
+      letter-spacing: 0.03em;
+      padding: 0.05rem 0.36rem;
+      border-radius: 0.3rem;
+      vertical-align: baseline;
+    }
+    .inline-op-AND { background: var(--and-bg); color: var(--and-dark); border: 1px solid var(--and-border); }
+    .inline-op-OR  { background: var(--or-bg);  color: var(--or-dark);  border: 1px solid var(--or-border); }
+    .inline-op-NOT { background: var(--not-bg); color: var(--not-dark); border: 1px solid var(--not-border); }
+  </style>
+</head>
+<body class="antialiased selection:bg-[#8FBBA4]/30">
+
+  <!-- Sticky Header & Reusable Boolean Operator Bank -->
+  <div class="sticky-bank-bar">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3">
+
+      <!-- Top Title & Controls Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[#E5DFD5]/80">
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-editorial text-xl sm:text-2xl font-bold text-[#1F2421] tracking-tight">
+              Boolean Search Lab
+            </h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#EFECE4] text-[#5F6661] border border-[#DFD8CC]">
+              Research Query Builder
+            </span>
+          </div>
+          <p class="text-xs text-[#5F6661] mt-0.5">
+            Drag <strong class="text-[#1F2421]">AND</strong>, <strong class="text-[#1F2421]">OR</strong>, or <strong class="text-[#1F2421]">NOT</strong> between keywords to see how each operator shapes your search results.
+          </p>
+        </div>
+
+        <!-- Progress & Action Buttons -->
+        <div class="flex items-center gap-2 sm:gap-2.5">
+          <div class="px-2.5 py-1 rounded-lg bg-white border border-[#E5DFD5] text-xs font-medium text-[#5F6661]">
+            <span id="progress-count" class="font-bold text-[#1F2421]">0 / 6</span> operators placed
+          </div>
+
+          <button
+            id="btn-clear"
+            type="button"
+            disabled
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-[#464C48] border border-[#D8D0C4] hover:bg-[#F3EFE8] active:scale-[0.98] transition disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white"
+          >
+            Clear All
+          </button>
+
+          <button
+            id="btn-shuffle"
+            type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1F2421] text-white hover:bg-[#343B37] active:scale-[0.98] transition shadow-sm flex items-center gap-1.5"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="16 3 21 3 21 8"></polyline>
+              <line x1="4" y1="20" x2="21" y2="3"></line>
+              <polyline points="21 16 21 21 16 21"></polyline>
+              <line x1="15" y1="15" x2="21" y2="21"></line>
+              <line x1="4" y1="4" x2="9" y2="9"></line>
+            </svg>
+            Shuffle Keywords
+          </button>
+        </div>
+      </div>
+
+      <!-- Reusable Draggable Boolean Terms Bank -->
+      <div class="pt-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3" role="toolbar" aria-label="Boolean Operators Bank">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-[#6D736E] mr-0.5">
+            Boolean Bank:
+          </span>
+
+          <!-- AND Tile -->
+          <div
+            class="bank-tile rounded-xl border px-3 py-1.5 flex items-center gap-2 shadow-sm"
+            data-op="AND"
+            draggable="true"
+            tabindex="0"
+            role="button"
+            aria-label="AND operator: Narrows search. Drag or click to place."
+          >
+            <span class="op-badge px-2 py-0.5 rounded-md text-xs font-bold tracking-wider">AND</span>
+            <span class="text-xs font-medium">Narrows search</span>
+          </div>
+
+          <!-- OR Tile -->
+          <div
+            class="bank-tile rounded-xl border px-3 py-1.5 flex items-center gap-2 shadow-sm"
+            data-op="OR"
+            draggable="true"
+            tabindex="0"
+            role="button"
+            aria-label="OR operator: Broadens search. Drag or click to place."
+          >
+            <span class="op-badge px-2 py-0.5 rounded-md text-xs font-bold tracking-wider">OR</span>
+            <span class="text-xs font-medium">Broadens search</span>
+          </div>
+
+          <!-- NOT Tile -->
+          <div
+            class="bank-tile rounded-xl border px-3 py-1.5 flex items-center gap-2 shadow-sm"
+            data-op="NOT"
+            draggable="true"
+            tabindex="0"
+            role="button"
+            aria-label="NOT operator: Excludes terms. Drag or click to place."
+          >
+            <span class="op-badge px-2 py-0.5 rounded-md text-xs font-bold tracking-wider">NOT</span>
+            <span class="text-xs font-medium">Excludes terms</span>
+          </div>
+        </div>
+
+        <!-- Helper status hint for click-to-place mode -->
+        <p id="selection-status" class="text-xs font-medium text-[#1E6B4B] transition-opacity duration-150 opacity-0">
+          Selected <strong id="selected-op-label">AND</strong> — click any dashed slot below to place it.
+        </p>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Main 4-Row Workspace -->
+  <main class="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-5">
+    <!-- Column Subheaders (Visible >= 520px) -->
+    <div class="hidden sm:grid sm:grid-cols-[56fr_44fr] gap-3.5 px-2 pb-2 text-[11px] font-semibold uppercase tracking-wider text-[#6D736E]">
+      <div>Search Query Builder (4 Randomized Rows)</div>
+      <div>How This Tells the Search What to Include or Exclude</div>
+    </div>
+
+    <!-- Container for the 4 Dynamic Search Rows -->
+    <div id="rows-container" class="flex flex-col gap-2.5">
+      <!-- Rows are generated dynamically by JavaScript -->
+    </div>
+  </main>
+
+  <script>
+    /**
+     * Boolean Search Lab
+     * Interactive drag-and-drop & click-to-place educational simulation.
+     * Demonstrates how AND, OR, and NOT instruct a database/search engine
+     * to include or exclude results across 2-keyword and 3-keyword queries.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. Exact Keywords & Constants
+      // =========================================================================
+      const KEYWORDS = [
+        'college students',
+        'sleep',
+        'caffeine',
+        'study habits',
+        'artificial intelligence',
+        'achievement',
+        'academic success',
+        'cognitive offloading',
+        'exhaustion',
+        'anxiety'
+      ];
+
+      const OPERATORS = ['AND', 'OR', 'NOT'];
+
+      // =========================================================================
+      // 2. DOM References
+      // =========================================================================
+      const rowsContainer = document.getElementById('rows-container');
+      const progressCountEl = document.getElementById('progress-count');
+      const btnClear = document.getElementById('btn-clear');
+      const btnShuffle = document.getElementById('btn-shuffle');
+      const selectionStatusEl = document.getElementById('selection-status');
+      const selectedOpLabelEl = document.getElementById('selected-op-label');
+      const bankTiles = document.querySelectorAll('.bank-tile');
+
+      // =========================================================================
+      // 3. Application State
+      // =========================================================================
+      /**
+       * rowsState: Array of 4 row objects:
+       * {
+       *   id: number,
+       *   keywords: string[],       // length 2 or 3
+       *   slots: (string | null)[]  // length 1 (for 2 keywords) or 2 (for 3 keywords)
+       * }
+       */
+      let rowsState = [];
+      let selectedBankOp = null; // 'AND' | 'OR' | 'NOT' | null
+
+      // Drag-and-drop state (shared by HTML5 drag & Touch drag)
+      let dragContext = null; // { op: 'AND'|'OR'|'NOT', sourceRowIdx: number|null, sourceSlotIdx: number|null }
+
+      let touchState = {
+        active: false,
+        op: null,
+        sourceRowIdx: null,
+        sourceSlotIdx: null,
+        sourceEl: null,
+        ghostEl: null,
+        startX: 0,
+        startY: 0,
+        hasMoved: false
+      };
+
+      // =========================================================================
+      // 4. Randomization & Row Generation (Guarantees All 10 Keywords Used)
+      // =========================================================================
+
+      function shuffle(array) {
+        const copy = [...array];
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      /**
+       * Builds 4 rows:
+       *  - 2 rows with 3 keywords (6 keyword slots, 4 Boolean drop slots)
+       *  - 2 rows with 2 keywords (4 keyword slots, 2 Boolean drop slots)
+       * Total = 10 keyword slots across 4 rows, 6 Boolean drop slots total.
+       * Every one of the 10 keywords is used once in randomized order.
+       */
+      function generateRandomizedRows() {
+        const pool = shuffle(KEYWORDS);
+
+        // Row sizes: two 3-keyword rows and two 2-keyword rows, shuffled
+        const rowSizes = shuffle([3, 3, 2, 2]);
+
+        const builtRows = [];
+        let cursor = 0;
+
+        for (let r = 0; r < rowSizes.length; r++) {
+          const size = rowSizes[r];
+          const chosen = pool.slice(cursor, cursor + size);
+          cursor += size;
+
+          builtRows.push({
+            id: r,
+            keywords: chosen,
+            slots: new Array(size - 1).fill(null)
+          });
+        }
+
+        return builtRows;
+      }
+
+      // =========================================================================
+      // 5. Dynamic Explanation Generator (Beside Each Row)
+      // =========================================================================
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function kwTag(word) {
+        return `<strong class="text-[#1F2421]">"${escapeHtml(word)}"</strong>`;
+      }
+
+      function opTag(op) {
+        return `<span class="inline-op inline-op-${op}">${op}</span>`;
+      }
+
+      /**
+       * Returns { status: 'empty' | 'partial' | 'complete', html: string }
+       * explaining clearly what the Boolean operators tell the search engine
+       * to include or exclude from the results list.
+       */
+      function getRowExplanation(row) {
+        const kw = row.keywords;
+        const slots = row.slots;
+
+        // --- Case A: 2-Keyword Row (A [Op] B) ---
+        if (kw.length === 2) {
+          const op = slots[0];
+          const [A, B] = kw;
+
+          if (!op) {
+            return {
+              status: 'empty',
+              html: `<span class="text-[#787E79]">Drop <strong>AND</strong>, <strong>OR</strong>, or <strong>NOT</strong> between the keywords to see how it filters your search results.</span>`
+            };
+          }
+
+          if (op === 'AND') {
+            return {
+              status: 'complete',
+              html: `<span>Includes <strong>only</strong> results that contain <strong>both</strong> ${kwTag(A)} and ${kwTag(B)} in the results list (narrows your search).</span>`
+            };
+          }
+
+          if (op === 'OR') {
+            return {
+              status: 'complete',
+              html: `<span>Includes results that contain ${kwTag(A)}, ${kwTag(B)}, or <strong>both</strong> in the results list (broadens your search).</span>`
+            };
+          }
+
+          if (op === 'NOT') {
+            return {
+              status: 'complete',
+              html: `<span>Includes results that contain ${kwTag(A)} while <strong>excluding</strong> any results that mention ${kwTag(B)} from the results list.</span>`
+            };
+          }
+        }
+
+        // --- Case B: 3-Keyword Row (A [Op1] B [Op2] C) ---
+        const [A, B, C] = kw;
+        const [op1, op2] = slots;
+
+        if (!op1 && !op2) {
+          return {
+            status: 'empty',
+            html: `<span class="text-[#787E79]">Drop <strong>AND</strong>, <strong>OR</strong>, or <strong>NOT</strong> between the keywords to see how it filters your search results.</span>`
+          };
+        }
+
+        if (op1 && !op2) {
+          return {
+            status: 'partial',
+            html: `<span>Partially built: includes results matching ${kwTag(A)} ${opTag(op1)} ${kwTag(B)} — add a Boolean term before ${kwTag(C)} to complete this search string.</span>`
+          };
+        }
+
+        if (!op1 && op2) {
+          return {
+            status: 'partial',
+            html: `<span>Partially built: connects ${kwTag(B)} ${opTag(op2)} ${kwTag(C)} — add a Boolean term after ${kwTag(A)} to complete this search string.</span>`
+          };
+        }
+
+        // All 9 two-operator combinations for (A [op1] B [op2] C)
+        const combo = `${op1}+${op2}`;
+        switch (combo) {
+          case 'AND+AND':
+            return {
+              status: 'complete',
+              html: `<span>Includes <strong>only</strong> results that contain <strong>all three</strong> terms—${kwTag(A)}, ${kwTag(B)}, and ${kwTag(C)}—in the results list (strictly narrows search).</span>`
+            };
+
+          case 'OR+OR':
+            return {
+              status: 'complete',
+              html: `<span>Includes results that mention <strong>any</strong> of ${kwTag(A)}, ${kwTag(B)}, or ${kwTag(C)} (or any combination) in the results list (broadly expands search).</span>`
+            };
+
+          case 'NOT+NOT':
+            return {
+              status: 'complete',
+              html: `<span>Includes results containing ${kwTag(A)} while <strong>excluding</strong> any results that mention either ${kwTag(B)} or ${kwTag(C)} from the results list.</span>`
+            };
+
+          case 'AND+NOT':
+            return {
+              status: 'complete',
+              html: `<span>Includes results containing <strong>both</strong> ${kwTag(A)} and ${kwTag(B)}, while <strong>excluding</strong> any results that mention ${kwTag(C)} from the results list.</span>`
+            };
+
+          case 'NOT+AND':
+            return {
+              status: 'complete',
+              html: `<span>Requires ${kwTag(A)} and ${kwTag(C)} to appear in the results list, while <strong>excluding</strong> any results that contain ${kwTag(B)}.</span>`
+            };
+
+          case 'AND+OR':
+            return {
+              status: 'complete',
+              html: `<span>Includes results that contain <strong>both</strong> ${kwTag(A)} and ${kwTag(B)}, <strong>as well as</strong> any results that mention ${kwTag(C)} in the results list.</span>`
+            };
+
+          case 'OR+AND':
+            return {
+              status: 'complete',
+              html: `<span>Includes any results mentioning ${kwTag(A)}, <strong>plus</strong> results containing <strong>both</strong> ${kwTag(B)} and ${kwTag(C)} in the results list.</span>`
+            };
+
+          case 'OR+NOT':
+            return {
+              status: 'complete',
+              html: `<span>Includes results containing ${kwTag(A)} or ${kwTag(B)}, while <strong>excluding</strong> any results that mention ${kwTag(C)} from the results list.</span>`
+            };
+
+          case 'NOT+OR':
+            return {
+              status: 'complete',
+              html: `<span>Includes results with ${kwTag(A)} (<strong>excluding</strong> ${kwTag(B)}), <strong>as well as</strong> any results that mention ${kwTag(C)} in the results list.</span>`
+            };
+
+          default:
+            return { status: 'empty', html: '' };
+        }
+      }
+
+      // =========================================================================
+      // 9. Rendering the 4 Rows & Updating Progress
+      // =========================================================================
+
+      function renderRows() {
+        rowsContainer.innerHTML = '';
+
+        let totalSlots = 0;
+        let filledSlots = 0;
+
+        rowsState.forEach((row, rowIdx) => {
+          totalSlots += row.slots.length;
+          row.slots.forEach((s) => {
+            if (s !== null) filledSlots++;
+          });
+
+          // Outer Row Card
+          const rowWrapper = document.createElement('section');
+          rowWrapper.className =
+            'search-row-grid bg-white border border-[#E5DFD5] rounded-2xl p-2.5 sm:p-3 shadow-sm transition-shadow hover:shadow-md';
+          rowWrapper.setAttribute('aria-label', `Search query row ${rowIdx + 1}`);
+
+          // --- Left Side (~56%): Keyword Pills + Boolean Drop Slots ---
+          const queryStrip = document.createElement('div');
+          queryStrip.className =
+            'flex flex-wrap items-center gap-1.5 sm:gap-2 min-h-[42px]';
+
+          // Subtle row number badge
+          const rowBadge = document.createElement('span');
+          rowBadge.className =
+            'w-5 h-5 rounded-full bg-[#F3EFE8] text-[#6D736E] text-[11px] font-bold inline-flex items-center justify-center shrink-0 mr-0.5';
+          rowBadge.textContent = rowIdx + 1;
+          queryStrip.appendChild(rowBadge);
+
+          row.keywords.forEach((keyword, kwIdx) => {
+            // Keyword Pill
+            const kwEl = document.createElement('span');
+            kwEl.className = 'keyword-pill';
+            kwEl.textContent = keyword;
+            queryStrip.appendChild(kwEl);
+
+            // Drop Slot between keywords
+            if (kwIdx < row.slots.length) {
+              const slotIdx = kwIdx;
+              const currentOp = row.slots[slotIdx];
+
+              const slotEl = document.createElement('div');
+              slotEl.className = `drop-slot ${currentOp ? 'has-operator' : 'is-empty'} ${
+                selectedBankOp ? 'awaiting-click' : ''
+              }`;
+              slotEl.dataset.rowIdx = rowIdx;
+              slotEl.dataset.slotIdx = slotIdx;
+              slotEl.setAttribute('tabindex', '0');
+              slotEl.setAttribute(
+                'aria-label',
+                currentOp
+                  ? `Boolean operator ${currentOp} placed between ${keyword} and ${row.keywords[kwIdx + 1]}`
+                  : `Empty Boolean drop slot between ${keyword} and ${row.keywords[kwIdx + 1]}`
+              );
+
+              if (currentOp) {
+                // Render Placed Boolean Chip with Remove "×" button
+                const chip = document.createElement('div');
+                chip.className = 'placed-chip';
+                chip.dataset.op = currentOp;
+                chip.setAttribute('draggable', 'true');
+
+                const opText = document.createElement('span');
+                opText.textContent = currentOp;
+
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'chip-remove-btn';
+                removeBtn.setAttribute('aria-label', `Remove ${currentOp}`);
+                removeBtn.innerHTML = '&times;';
+                removeBtn.addEventListener('click', (e) => {
+                  e.stopPropagation();
+                  removeOperator(rowIdx, slotIdx);
+                });
+
+                chip.appendChild(opText);
+                chip.appendChild(removeBtn);
+
+                // Allow dragging an already-placed chip to another slot
+                chip.addEventListener('dragstart', (e) => {
+                  clearBankSelection();
+                  dragContext = {
+                    op: currentOp,
+                    sourceRowIdx: rowIdx,
+                    sourceSlotIdx: slotIdx
+                  };
+                  chip.classList.add('is-dragging');
+                  if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', currentOp);
+                  }
+                });
+
+                chip.addEventListener('dragend', () => {
+                  chip.classList.remove('is-dragging');
+                  dragContext = null;
+                  clearAllDragOverHighlights();
+                });
+
+                chip.addEventListener(
+                  'touchstart',
+                  (e) => {
+                    if (e.target.closest('.chip-remove-btn')) return;
+                    startTouchDrag(e, currentOp, rowIdx, slotIdx, chip);
+                  },
+                  { passive: true }
+                );
+
+                slotEl.appendChild(chip);
+              } else {
+                // Empty Slot Placeholder Text
+                const placeholder = document.createElement('span');
+                placeholder.className =
+                  'text-[10px] font-semibold uppercase tracking-wider text-[#9A948A] pointer-events-none px-1.5';
+                placeholder.textContent = '+ term';
+                slotEl.appendChild(placeholder);
+              }
+
+              // Desktop HTML5 Drop Zone Listeners
+              slotEl.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                if (e.dataTransfer) {
+                  e.dataTransfer.dropEffect = 'move';
+                }
+                slotEl.classList.add('drag-over');
+              });
+
+              slotEl.addEventListener('dragleave', () => {
+                slotEl.classList.remove('drag-over');
+              });
+
+              slotEl.addEventListener('drop', (e) => {
+                e.preventDefault();
+                slotEl.classList.remove('drag-over');
+                const droppedOp =
+                  (dragContext && dragContext.op) ||
+                  (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+                if (droppedOp) {
+                  placeOperator(
+                    rowIdx,
+                    slotIdx,
+                    droppedOp,
+                    dragContext ? dragContext.sourceRowIdx : null,
+                    dragContext ? dragContext.sourceSlotIdx : null
+                  );
+                }
+              });
+
+              // Click-to-place when a bank operator is selected
+              slotEl.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (selectedBankOp) {
+                  placeOperator(rowIdx, slotIdx, selectedBankOp);
+                }
+              });
+
+              slotEl.addEventListener('keydown', (e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && selectedBankOp) {
+                  e.preventDefault();
+                  placeOperator(rowIdx, slotIdx, selectedBankOp);
+                } else if ((e.key === 'Backspace' || e.key === 'Delete') && currentOp) {
+                  e.preventDefault();
+                  removeOperator(rowIdx, slotIdx);
+                }
+              });
+
+              queryStrip.appendChild(slotEl);
+            }
+          });
+
+          // --- Right Side (~44%, Directly Beside Row): Live Explanation ---
+          const explanation = getRowExplanation(row);
+          const explanationBox = document.createElement('div');
+          explanationBox.className = `explanation-box ${
+            explanation.status === 'complete'
+              ? 'is-active'
+              : explanation.status === 'partial'
+              ? 'is-partial'
+              : ''
+          }`;
+          explanationBox.setAttribute('aria-live', 'polite');
+          explanationBox.innerHTML = explanation.html;
+
+          rowWrapper.appendChild(queryStrip);
+          rowWrapper.appendChild(explanationBox);
+          rowsContainer.appendChild(rowWrapper);
+        });
+
+        // Update Progress Indicator & Clear All Button
+        progressCountEl.textContent = `${filledSlots} / ${totalSlots}`;
+        btnClear.disabled = filledSlots === 0;
+      }
+
+      // =========================================================================
+      // 10. Global Controls & Initialization
+      // =========================================================================
+
+      btnClear.addEventListener('click', () => {
+        clearBankSelection();
+        rowsState.forEach((row) => {
+          row.slots = row.slots.map(() => null);
+        });
+        renderRows();
+      });
+
+      btnShuffle.addEventListener('click', () => {
+        clearBankSelection();
+        rowsState = generateRandomizedRows();
+        renderRows();
+      });
+
+      // Clicking outside bank tiles or slots clears active bank selection
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.bank-tile') && !e.target.closest('.drop-slot')) {
+          clearBankSelection();
+        }
+      });
+
+      // Escape key clears selection
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          clearBankSelection();
+        }
+      });
+
+      // Initialize game on load
+      rowsState = generateRandomizedRows();
+      renderRows();
+    })();
+  </script>
+</body>
+</html>
